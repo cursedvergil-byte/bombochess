@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bombo Chess</title>
+<meta name="claude:search" content="Sade bir satranç oyunu. Bilgisayara karşı veya aynı cihazda iki kişi oynanır; hamle listesi, geri alma, motor ipucu, ders modu, açılış çalışması ve tahta/taş temaları vardır. Chess.com ve Lichess benzeri tahta.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef0ec;--panel:#fff;--ink:#22261f;--line:#cdd2c8;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d201c;--panel:#2a2e28;--ink:#e8ebe4;--line:#444a41;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1d201c;--panel:#2a2e28;--ink:#e8ebe4;--line:#444a41;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+#board{display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);aspect-ratio:1;width:100%;container-type:inline-size}
+.sq{border:0;padding:0;min-width:0;min-height:0;position:relative;background:var(--l,#eeeed2);font:9.5cqw/1 "Segoe UI Symbol","Noto Sans Symbols2",serif;cursor:pointer}
+.sq.d{background:var(--d,#769656)}
+.sq.last{box-shadow:inset 0 0 0 99px #ffe60066}
+.sq span{display:block;position:relative;z-index:2;pointer-events:none}
+[hidden]{display:none!important}
+#status{transition:transform .4s .4s}
+main[data-s=two] .sq span.b{rotate:180deg}
+#menu{padding-top:40px;gap:12px}
+#menu h1{margin:0 0 20px;text-align:center;font:400 clamp(40px,13vw,64px)/1 'Lilita One',Impact,sans-serif;color:#769656;text-shadow:0 4px 0 #3f5230}
+#menu h1 span{display:block;font-size:64px;color:var(--ink);text-shadow:none;margin-bottom:8px}
+#menu button{display:grid;grid-template-columns:48px 1fr;column-gap:12px;align-items:center;width:100%;padding:16px;text-align:left;border:1px solid var(--line);border-bottom:4px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);font:400 21px 'Lilita One',system-ui,sans-serif;cursor:pointer}
+#menu button i{grid-row:span 2;font-style:normal;font-size:32px;text-align:center}
+#menu button small{font:14px system-ui,sans-serif;opacity:.7}
+#menu button:active{transform:translateY(2px);border-bottom-width:2px}
+main[data-s=two] :is(#mode,#opening,#hint,label.c),main[data-s=bot] :is(#opening,label.c),main[data-s=online] :is(#opening,#hint,label.c,#undo,#flip){display:none}
+.disc span{display:grid;place-items:center;width:82%;aspect-ratio:1;margin:auto;border-radius:50%;font-size:7cqw;box-shadow:0 2px 3px #0007}
+.disc .w{background:#f4efe2;color:#222;text-shadow:none}
+.disc .b{background:#26231f;color:#fff;text-shadow:none}
+.letter span{font:700 8cqw/1 Georgia,serif}
+.neon .w{color:#fff;text-shadow:0 0 4px #00b7ff,0 0 9px #00b7ff,0 0 2px #000}
+.sq.hint{box-shadow:inset 0 0 0 4px #1668dc}
+.gold .w{color:#ffd45e;text-shadow:0 0 2px #000,0 2px 1px #5a3b00}.gold .b{color:#cfd6de;text-shadow:0 0 2px #000,0 2px 1px #333}
+.ice .w{color:#bfefff;text-shadow:0 0 2px #023,0 0 2px #023}.ice .b{color:#c2261b;text-shadow:0 0 2px #300,0 0 5px #ffb000}
+.deep .w{color:#fff;text-shadow:1px 1px #bbb,2px 2px #999,3px 3px #666,4px 5px 4px #0009}.deep .b{color:#333;text-shadow:1px 1px #222,2px 2px #111,3px 3px #000,4px 5px 4px #0009}
+.candy .w{color:#ff8fc4;text-shadow:0 0 2px #601038,0 0 2px #601038}.candy .b{color:#5b35c9;text-shadow:0 0 2px #fff}
+.neon .b{color:#2b0020;text-shadow:0 0 4px #ff2bb0,0 0 9px #ff2bb0}
+.sq.sel{background:#8fc7e8}
+.sq.chk{background:#e8695f}
+.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 1px 1px #000}
+.b{color:#181818;text-shadow:0 0 1px #fff}
+.dot::after{content:"";position:absolute;inset:36%;border-radius:50%;background:#0004}
+.dot.cap::after{inset:4%;background:none;border:4px solid #0004}
+#status{font-size:18px;font-weight:600;min-height:24px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button.c,select{flex:1;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit}
+#moves{background:var(--panel);border-radius:6px;padding:10px;max-height:110px;overflow:auto;line-height:1.7}
+#promo[hidden]{display:none}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+// Firebase ayarlarını aşağıdaki süslü parantezin yerine yapıştır
+const firebaseConfig = {
+  apiKey: "AIzaSyBeV44QLVksyOr2ewXK1m181XGv3Qnb-Qw",
+  authDomain: "bombochess.firebaseapp.com",
+  databaseURL: "https://bombochess-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "bombochess",
+  storageBucket: "bombochess.firebasestorage.app",
+  messagingSenderId: "980671477018",
+  appId: "1:980671477018:web:fd3c8729917b8ebaa5e8a3"
+};
+window.claude={use:async()=>{
+  if(!firebaseConfig.databaseURL||!window.firebase)return null;
+  const code=(prompt('Oda kodu (arkadaşınla aynı kodu yazın):')||'').toLocaleLowerCase('tr').replace(/[^a-z0-9çğıöşü]/g,'');
+  if(!code)return null;
+  firebase.initializeApp(firebaseConfig);
+  const r=firebase.database().ref('rooms/'+code);
+  const wrap=x=>({exists:x.exists(),data:()=>x.val()});
+  return{doc:()=>({
+    set:v=>r.set(v),
+    get:()=>r.once('value').then(wrap),
+    onSnapshot:(ok,err)=>r.on('value',x=>ok(wrap(x)),err)
+  })};
+}};
+</script>
+</head>
+<body>
+<main id="menu">
+<h1><span aria-hidden="true">♞︎</span>Bombo Chess</h1>
+<button data-go="bot"><i>🤖</i>Botla oyna<small>Kolay, orta veya Stockfish</small></button>
+<button data-go="online"><i>🌐</i>Çevrim içi<small>Arkadaşınla uzaktan oyna</small></button>
+<button data-go="two"><i>👥</i>2 kişi<small>Aynı cihazda sırayla</small></button>
+<button data-go="lesson"><i>🎓</i>Ders<small>Açılışlar, ipucu ve hamle yorumu</small></button>
+</main>
+<main id="play" hidden>
+<div class="row"><button class="c" id="back">‹ Menü</button></div>
+<div id="status" aria-live="polite"></div>
+<div id="board"></div>
+<div id="promo" class="row" hidden></div>
+<div class="row">
+<select id="mode" aria-label="Rakip"><option value="1">Bilgisayar: kolay</option><option value="2" selected>Bilgisayar: orta</option><option value="3">Stockfish: güçlü</option><option value="0">İki kişi (aynı cihaz)</option><option value="w">Çevrim içi: beyazım</option><option value="b">Çevrim içi: siyahım</option></select>
+<button class="c" id="undo">Geri al</button>
+<button class="c" id="flip">Çevir</button>
+<button class="c" id="new">Yeni oyun</button>
+</div>
+<div class="row">
+<select id="theme" aria-label="Tahta rengi"><option value="#eeeed2,#769656">Tahta: yeşil</option><option value="#f0d9b5,#b58863">Tahta: ahşap</option><option value="#dee3e6,#8ca2ad">Tahta: mavi</option><option value="#e8dff0,#8b6bae">Tahta: mor</option><option value="#dcdcdc,#8a8a8a">Tahta: gri</option><option value="#f7d9df,#c4687f">Tahta: gül</option></select>
+<select id="set" aria-label="Taş şekli"><option value="classic">Taş: klasik</option><option value="outline">Taş: çizgili</option><option value="disc">Taş: pul</option><option value="letter">Taş: harf</option><option value="neon">Taş: neon</option><option value="gold">Taş: altın-gümüş</option><option value="ice">Taş: buz-ateş</option><option value="deep">Taş: 3 boyutlu</option><option value="candy">Taş: şeker</option></select>
+</div>
+<div class="row">
+<select id="opening" aria-label="Açılış dersi"><option value="">Açılış öğren…</option></select>
+<button class="c" id="hint">İpucu</button>
+<label class="c"><input type="checkbox" id="teach"> Ders modu</label>
+</div>
+<div id="coach" role="status" aria-live="polite"></div>
+<div id="engine"></div>
+<div id="note" role="status"></div>
+<div id="moves"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const G={p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'},V={p:100,n:320,b:330,r:500,q:900,k:0};
+let game=new Chess(),sel=null,flip=false,busy=false,timer;
+const vsAI=()=>+$('mode').value>0;
+const LETTER={p:'P',n:'A',b:'F',r:'K',q:'V',k:'Ş'},OUT={p:'♙',n:'♘',b:'♗',r:'♖',q:'♕',k:'♔'};
+let shown=0;
+function glyph(p){
+  const s=$('set').value;
+  if(s=='letter')return LETTER[p.type];
+  return (s=='outline'&&p.color=='w'?OUT:G)[p.type]+'\uFE0E';
+}
+function slide(from,to){
+  const a=$('board').querySelector('[aria-label="'+from+'"]'),b=$('board').querySelector('[aria-label="'+to+'"]');
+  const g=b&&b.querySelector('span');
+  if(!g)return;
+  g.animate([{translate:(a.offsetLeft-b.offsetLeft)+'px '+(a.offsetTop-b.offsetTop)+'px'},{translate:'0px 0px'}],{duration:320,easing:'ease-in-out'});
+}
+function look(){
+  const [l,d]=$('theme').value.split(',');
+  $('board').style.setProperty('--l',l);$('board').style.setProperty('--d',d);
+  $('board').className=$('set').value;
+  try{localStorage.setItem('look',JSON.stringify([$('theme').value,$('set').value]))}catch(e){}
+}
+const online=()=>$('mode').value=='w'||$('mode').value=='b';
+let ref=null,ready=false,queue=Promise.resolve(),ac;
+function wake(){try{ac=ac||new AudioContext();ac.resume()}catch(e){}}
+// Tahtaya vuran taş sesi; alışta daha sert
+function sound(){
+  const m=game.history({verbose:true}).pop();
+  if(!ac||!m)return;
+  // Tahta tıkı: kısa gürültü + alçak gövde sesi
+  const knock=(t,freq,vol)=>{
+    const at=ac.currentTime+t,n=ac.sampleRate*.05|0,buf=ac.createBuffer(1,n,ac.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/(n/10));
+    const src=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();
+    src.buffer=buf;f.type='bandpass';f.frequency.value=freq;f.Q.value=1.2;g.gain.value=vol*1.8;
+    src.connect(f).connect(g).connect(ac.destination);src.start(at);
+    const o=ac.createOscillator(),og=ac.createGain();
+    o.frequency.setValueAtTime(freq/5,at);og.gain.setValueAtTime(vol*.5,at);og.gain.exponentialRampToValueAtTime(.001,at+.07);
+    o.connect(og).connect(ac.destination);o.start(at);o.stop(at+.08);
+  };
+  // Ses, taş kareye varırken çalar
+  if(m.captured){knock(.18,2400,1);knock(.21,1100,.8)}
+  else{knock(.18,1300,.8);if(/[kq]/.test(m.flags))knock(.3,1300,.8)}
+  if(game.in_check())knock(.32,3200,.7);
+}
+function send(){
+  const pgn=game.pgn();
+  queue=queue.then(()=>ref.set({pgn})).catch(()=>{$('note').textContent='Hamle gönderilemedi. Yazma izniniz olduğundan emin olun ve sayfayı yenileyin.'});
+}
+async function connect(){
+  $('note').textContent='Bağlanıyor…';
+  const db=window.claude?await window.claude.use('db'):null;
+  if(!db){$('note').textContent='Çevrim içi oyun açılamadı. Firebase ayarını ve oda kodunu kontrol edip sayfayı yenileyin.';return}
+  if(ref)return;
+  ref=db.doc('games/masa');
+  ref.onSnapshot(snap=>{
+    const pgn=snap.exists?snap.data().pgn:'';
+    ready=true;
+    if(!online())return;
+    $('note').textContent='Odaya bağlandınız. Arkadaşınız diğer rengi seçsin.';
+    if(pgn===game.pgn())return;
+    const next=new Chess();if(pgn)next.load_pgn(pgn);
+    game=next;sel=null;$('promo').hidden=true;draw();sound();
+  },()=>{$('note').textContent='Bağlantı koptu. Sayfayı yenileyin.'});
+}
+
+function draw(){
+  const board=$('board');board.innerHTML='';
+  const last=game.history({verbose:true}).pop();
+  const targets=sel?game.moves({square:sel,verbose:true}):[];
+  for(let i=0;i<64;i++){
+    const j=flip?63-i:i,f=j%8,r=8-(j>>3),s='abcdefgh'[f]+r,p=game.get(s);
+    const e=document.createElement('button');
+    e.className='sq'+((f+r)%2?' d':'');
+    if(last&&(last.from==s||last.to==s))e.classList.add('last');
+    if(sel==s)e.classList.add('sel');
+    if(hint?.includes(s))e.classList.add('hint');
+    if(p&&p.type=='k'&&p.color==game.turn()&&game.in_check())e.classList.add('chk');
+    if(targets.some(m=>m.to==s)){e.classList.add('dot');if(p)e.classList.add('cap')}
+    if(p){const g=document.createElement('span');g.className=p.color;g.textContent=glyph(p);e.append(g)}
+    e.setAttribute('aria-label',s);
+    e.onclick=()=>tap(s);
+    board.append(e);
+  }
+  const n=game.history().length;
+  if(n>shown&&last){
+    slide(last.from,last.to);
+    if(/[kq]/.test(last.flags)){const k=last.flags.includes('k'),r=last.to[1];slide((k?'h':'a')+r,(k?'f':'d')+r)}
+  }
+  shown=n;
+  // 2 kişi: tahta sabit kalır, siyah üstte; sıra yazısı oynayacak kişiye döner
+  const turned=$('play').dataset.s=='two'&&game.turn()=='b';
+  $('status').style.transform=turned?'rotate(180deg)':'';
+  const side=game.turn()=='w'?'Beyaz':'Siyah';
+  $('status').textContent=game.in_checkmate()?'Şah mat! '+(side=='Beyaz'?'Siyah':'Beyaz')+' kazandı.':
+    game.in_draw()||game.in_stalemate()||game.in_threefold_repetition()?'Oyun berabere.':
+    side+' oynuyor'+(game.in_check()?' (şah!)':'');
+  const h=game.history();
+  $('moves').textContent=h.length?h.map((m,i)=>(i%2?'':(i/2+1)+'. ')+m).join('  '):'Hamleler burada görünür.';
+  $('moves').scrollTop=1e6;
+}
+
+function tap(s){
+  wake();
+  if(busy||game.game_over()||(online()&&(!ready||game.turn()!=$('mode').value)))return;
+  const ms=sel?game.moves({square:sel,verbose:true}).filter(m=>m.to==s):[];
+  $('promo').hidden=true;
+  if(ms.length>1){
+    const from=sel;$('promo').innerHTML='';$('promo').hidden=false;
+    for(const [k,n] of [['q','Vezir'],['r','Kale'],['b','Fil'],['n','At']]){
+      const b=document.createElement('button');b.className='c';b.textContent=n;
+      b.onclick=()=>{$('promo').hidden=true;play({from,to:s,promotion:k})};
+      $('promo').append(b);
+    }
+    return;
+  }
+  if(ms.length)return play({from:sel,to:s});
+  const p=game.get(s);
+  sel=p&&p.color==game.turn()?s:null;draw();
+}
+
+function play(m){
+  const before=game.fen(),made=game.move(m);sel=null;hint=[];draw();sound();
+  if(online())return send();
+  if(lesson)return study(made);
+  if($('teach').checked)return review(before,made);
+  reply();
+}
+function reply(){
+  busy=false;
+  if(vsAI()&&!game.game_over()&&game.turn()=='b'){busy=true;timer=setTimeout(ai,450)}
+}
+
+// Puan beyaz açısından
+function score(){
+  let t=0;
+  for(let r=0;r<8;r++)for(let f=0;f<8;f++){
+    const p=game.get('abcdefgh'[f]+(r+1));
+    if(!p)continue;
+    let v=V[p.type];
+    const center=7-Math.abs(3.5-f)-Math.abs(3.5-r);
+    if(p.type=='n'||p.type=='b'||p.type=='p')v+=center*(p.type=='p'?4:8);
+    t+=p.color=='w'?v:-v;
+  }
+  return t;
+}
+function search(d,a,b){
+  if(game.in_checkmate())return -100000-d;
+  if(game.in_stalemate()||game.insufficient_material())return 0;
+  if(!d)return score()*(game.turn()=='w'?1:-1);
+  const ms=game.moves({verbose:true}).sort((x,y)=>(V[y.captured]||0)-(V[x.captured]||0));
+  for(const m of ms){
+    game.move(m);const v=-search(d-1,-b,-a);game.undo();
+    if(v>=b)return b;
+    if(v>a)a=v;
+  }
+  return a;
+}
+function ai(){
+  const depth=+$('mode').value;
+  if(depth==3){const id=gen;analyse(game.fen()).then(r=>{if(id!=gen)return;game.move(r.move);busy=false;draw();sound()});return}
+  let best,bv=-Infinity;
+  for(const m of game.moves({verbose:true})){
+    game.move(m);
+    const v=-search(depth-1,-1e9,1e9)+Math.random()*(depth>1?8:80);
+    game.undo();
+    if(v>bv){bv=v;best=m}
+  }
+  game.move(best);busy=false;draw();sound();
+}
+
+function stop(){clearTimeout(timer);gen++;hint=[];$('coach').textContent='';busy=false;sel=null;$('promo').hidden=true}
+$('undo').onclick=()=>{if(online())return;stop();game.undo();if(vsAI()&&game.turn()=='b')game.undo();draw()};
+$('new').onclick=()=>{if(online()&&!ready)return;stop();game=new Chess();draw();if(online())send()};
+$('flip').onclick=()=>{flip=!flip;draw()};
+try{const v=JSON.parse(localStorage.getItem('look'));if(v){$('theme').value=v[0];$('set').value=v[1]}}catch(e){}
+$('theme').onchange=look;
+$('set').onchange=()=>{look();draw()};
+look();
+$('mode').onchange=()=>{
+  stop();wake();$('note').textContent='';$('undo').disabled=online();
+  if(online()){flip=$('mode').value=='b';game=new Chess();ready=false;draw();
+    if(ref){ref.get().then(s=>{const p=s.exists?s.data().pgn:'';if(p)game.load_pgn(p);ready=true;$('note').textContent='Odaya bağlandınız.';draw()})}else connect();
+    return}
+  draw();if(vsAI()&&game.turn()=='b'&&!game.game_over()){busy=true;timer=setTimeout(ai,250)}};
+draw();
+
+var gen=0,hint=[],lesson=null,sf=null,chain=Promise.resolve();
+// Stockfish bir işçi (worker) içinde; yüklenemezse basit motor kullanılır
+const engine=new Promise(done=>{
+  const fail=()=>{$('engine').textContent='Stockfish yüklenemedi; analiz basit motorla yapılıyor.';done(null)};
+  try{
+    const w=new Worker(URL.createObjectURL(new Blob(['importScripts("https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js")'],{type:'text/javascript'})));
+    const t=setTimeout(fail,15000);
+    w.onerror=()=>{clearTimeout(t);fail()};
+    w.onmessage=e=>{if(e.data=='uciok'){clearTimeout(t);$('engine').textContent='Stockfish 10 hazır.';done(w)}};
+    w.postMessage('uci');
+  }catch(e){fail()}
+});
+function simple(fen){
+  const keep=game;game=new Chess(fen);
+  let move=null,cp=-1e9;
+  for(const m of game.moves({verbose:true})){game.move(m);const v=-search(1,-1e9,1e9);game.undo();if(v>cp){cp=v;move=m}}
+  if(!move)cp=game.in_checkmate()?-10000:0;
+  game=keep;return{move,cp};
+}
+function analyse(fen){
+  const job=chain.then(()=>engine).then(w=>{
+    const c=new Chess(fen);
+    if(!w||c.game_over())return simple(fen);
+    return new Promise(done=>{
+      let cp=0;
+      w.onmessage=e=>{
+        const s=String(e.data),x=s.match(/score (cp|mate) (-?\d+)/);
+        if(x)cp=x[1]=='cp'?+x[2]:(+x[2]>0?10000:-10000);
+        if(s.startsWith('bestmove')){const u=s.split(' ')[1];done({cp,move:{from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]}})}
+      };
+      w.postMessage('position fen '+fen);w.postMessage('go depth 12');
+    });
+  });
+  chain=job.catch(()=>{});return job;
+}
+const san=(fen,m)=>{const c=new Chess(fen),r=m&&c.move(m);return r?r.san:''};
+async function review(before,made){
+  const id=gen;busy=true;$('coach').textContent='Hamlen inceleniyor…';
+  const a=await analyse(before),b=await analyse(game.fen());
+  if(id!=gen)return;
+  const loss=a.cp+b.cp,best=san(before,a.move);
+  let t=best==made.san?'En iyi hamle!':loss<50?'İyi hamle.':loss<120?'Küçük hata.':loss<300?'Hata.':'Büyük hata!';
+  if(best!=made.san&&loss>=50)t+=' Daha iyisi: '+best+'.';
+  const reply_=san(game.fen(),b.move);
+  if(loss>=120&&reply_)t+=' Rakip '+reply_+' ile cezalandırabilir.';
+  $('coach').textContent=made.san+': '+t;
+  reply();
+}
+$('hint').onclick=async()=>{
+  if(online()||busy||game.game_over())return;
+  if(lesson){const c=new Chess(game.fen()),m=c.move(lesson.moves[game.history().length]);hint=[m.from,m.to];draw();return}
+  const id=gen,fen=game.fen();$('coach').textContent='Düşünüyor…';
+  const r=await analyse(fen);
+  if(id!=gen||fen!=game.fen())return;
+  hint=[r.move.from,r.move.to];$('coach').textContent='Öneri: '+san(fen,r.move);draw();
+};
+const OPENINGS=[
+ {name:'İtalyan (beyaz)',side:'w',idea:'Merkezi al, filini f7’ye yönelt, erken rok at.',moves:'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O'},
+ {name:'İspanyol (beyaz)',side:'w',idea:'e5’i savunan atı baskıla, sonra merkezi kur.',moves:'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6'},
+ {name:'Vezir gambiti (beyaz)',side:'w',idea:'c piyonuyla siyahın d5 merkezine saldır.',moves:'d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3'},
+ {name:'Londra (beyaz)',side:'w',idea:'Sağlam kurulum: fil f4, piyonlar e3 ve c3.',moves:'d4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2'},
+ {name:'Sicilya (siyah)',side:'b',idea:'c5 ile merkeze yandan karşı çık, dengesiz oyun ara.',moves:'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6'},
+ {name:'Caro-Kann (siyah)',side:'b',idea:'d5’i c6 ile destekle, fili kapatmadan geliştir.',moves:'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6'}
+];
+OPENINGS.forEach((o,i)=>$('opening').add(new Option(o.name,i)));
+function study(made){
+  const i=game.history().length-1,l=lesson;
+  if(made.san!=l.moves[i]){game.undo();draw();$('coach').textContent='Bu açılışta başka hamle var. Tekrar dene ya da İpucu’na bas.';return}
+  $('coach').textContent='Doğru: '+made.san+'. '+l.idea;
+  next();
+}
+function next(){
+  const l=lesson,i=game.history().length;busy=false;
+  if(i>=l.moves.length){$('coach').textContent='Açılış tamam! Buradan oynamaya devam edebilirsin.';lesson=null;$('opening').value='';return}
+  if(game.turn()!=l.side){busy=true;timer=setTimeout(()=>{game.move(l.moves[game.history().length]);draw();sound();next()},700)}
+}
+$('opening').onchange=()=>{
+  const o=OPENINGS[$('opening').value];
+  stop();lesson=null;
+  if(!o){draw();return}
+  wake();$('mode').value='0';$('note').textContent='';$('undo').disabled=false;
+  game=new Chess();shown=0;flip=o.side=='b';lesson={...o,moves:o.moves.split(' ')};
+  $('coach').textContent=o.idea+' Sıradaki doğru hamleyi oyna.';draw();next();
+};
+for(const id of ['new','undo','mode'])$(id).addEventListener(id=='mode'?'change':'click',()=>{lesson=null;$('opening').value=''});
+
+const ALL=[...$('mode').options];
+const SECTIONS={lesson:['1','2','3','0'],bot:['1','2','3'],two:['0'],online:['w','b']};
+function open_(s){
+  $('mode').replaceChildren(...ALL.filter(o=>SECTIONS[s].includes(o.value)));
+  $('mode').value=s=='bot'?'2':SECTIONS[s][0];
+  $('play').dataset.s=s;$('menu').hidden=true;$('play').hidden=false;
+  $('teach').checked=s=='lesson';lesson=null;$('opening').value='';
+  game=new Chess();shown=0;flip=false;
+  $('mode').onchange();
+}
+for(const b of document.querySelectorAll('[data-go]'))b.onclick=()=>{wake();open_(b.dataset.go)};
+$('back').onclick=()=>{
+  stop();lesson=null;
+  $('mode').replaceChildren(...ALL.filter(o=>o.value=='0'));
+  $('play').hidden=true;$('menu').hidden=false;
+};
+</script>
+</body>
+</html>
